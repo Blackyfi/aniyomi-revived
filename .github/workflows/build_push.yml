@@ -25,6 +25,7 @@ jobs:
   build:
     name: Build app
     runs-on: ubuntu-latest
+    environment: ${{ startsWith(github.ref, 'refs/tags/') && 'release' || '' }}
     env:
       # Optional: release APKs are scanned on VirusTotal when this secret is set.
       VT_API_KEY: ${{ secrets.VT_API_KEY }}
