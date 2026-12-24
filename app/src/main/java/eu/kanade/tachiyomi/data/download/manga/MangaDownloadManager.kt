@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.util.size
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
@@ -63,6 +64,14 @@ class MangaDownloadManager(
 
     val queueState
         get() = downloader.queueState
+
+    /**
+     * Why the whole queue is on hold, or null when it isn't.
+     */
+    val holdReason: Flow<String?>
+        get() = combine(MangaDownloadJob.waitReasonFlow(context), downloader.holdReason) { waitReason, holdReason ->
+            waitReason?.let { context.stringResource(it) } ?: holdReason
+        }
 
     // For use by DownloadService only
     fun downloaderStart() = downloader.start()

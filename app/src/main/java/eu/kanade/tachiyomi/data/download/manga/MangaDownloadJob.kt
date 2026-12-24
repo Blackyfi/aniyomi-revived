@@ -16,6 +16,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.NetworkState
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.domain.download.service.DownloadPreferences
+import tachiyomi.i18n.aniyomi.AYMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import kotlin.time.Duration.Companion.seconds
@@ -174,6 +176,33 @@ class MangaDownloadJob(context: Context, workerParams: WorkerParameters) : Corou
                 .getWorkInfosForUniqueWorkLiveData(TAG)
                 .asFlow()
                 .map { list -> list.count { it.state == WorkInfo.State.RUNNING } == 1 }
+        }
+
+        /**
+         * Tells which connection the system is waiting for before it starts the downloader again (see
+         * [resumeWhenOnline]), or null when it isn't. This is still known after the app was closed.
+         */
+        fun waitReasonFlow(context: Context): Flow<StringResource?> {
+            return WorkManager.getInstance(context)
+                .getWorkInfosForUniqueWorkLiveData(TAG)
+                .asFlow()
+                .map { list ->
+                    val constraints = list.firstOrNull { it.state == WorkInfo.State.ENQUEUED }?.constraints
+                    when {
+                        constraints == null || constraints == Constraints.NONE -> null
+                        constraints.requireWifi() -> AYMR.strings.download_waiting_for_wifi
+                        else -> AYMR.strings.download_waiting_for_network
+                    }
+                }
+                .distinctUntilChanged()
+        }
+
+        private fun Constraints.requireWifi(): Boolean {
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                requiredNetworkRequest?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            } else {
+                requiredNetworkType == NetworkType.UNMETERED
+            }
         }
     }
 }

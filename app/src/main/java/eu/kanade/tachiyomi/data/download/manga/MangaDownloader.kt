@@ -141,6 +141,12 @@ class MangaDownloader(
     private var isHeld = false
 
     /**
+     * Why the whole queue is on hold, e.g. because there's no connection. Null when it isn't.
+     */
+    private val _holdReason = MutableStateFlow<String?>(null)
+    val holdReason = _holdReason.asStateFlow()
+
+    /**
      * Held for as long as a run is writing files.
      */
     private val runMutex = Mutex()
@@ -186,6 +192,7 @@ class MangaDownloader(
 
         isPaused = false
         isHeld = false
+        _holdReason.value = null
 
         launchDownloaderJob()
 
@@ -201,6 +208,7 @@ class MangaDownloader(
             .filter { it.status == MangaDownload.State.DOWNLOADING }
             .forEach { it.fail(reason) }
 
+        _holdReason.value = reason
         if (reason != null) {
             notifier.onWarning(reason)
             return

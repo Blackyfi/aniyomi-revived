@@ -1,11 +1,12 @@
 package eu.kanade.tachiyomi.ui.download.manga
 
 import android.view.LayoutInflater
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -17,6 +18,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.ViewCompat
 import androidx.core.view.updatePadding
 import androidx.recyclerview.widget.LinearLayoutManager
+import eu.kanade.presentation.components.WarningBanner
 import eu.kanade.tachiyomi.databinding.DownloadListBinding
 import kotlinx.coroutines.CoroutineScope
 import tachiyomi.core.common.util.lang.launchUI
@@ -49,7 +51,11 @@ fun DownloadQueueScreen(
         val right = with(density) { contentPadding.calculateRightPadding(layoutDirection).toPx().roundToInt() }
         val bottom = with(density) { contentPadding.calculateBottomPadding().toPx().roundToInt() }
 
-        Box(modifier = Modifier.nestedScroll(nestedScrollConnection)) {
+        val holdReason by screenModel.holdReason.collectAsState(null)
+
+        Column(modifier = Modifier.nestedScroll(nestedScrollConnection)) {
+            holdReason?.let { WarningBanner(it) }
+
             AndroidView(
                 modifier = Modifier.fillMaxWidth(),
                 factory = { context ->

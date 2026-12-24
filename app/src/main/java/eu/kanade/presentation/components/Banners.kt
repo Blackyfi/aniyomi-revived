@@ -46,8 +46,16 @@ fun WarningBanner(
     textRes: StringResource,
     modifier: Modifier = Modifier,
 ) {
+    WarningBanner(stringResource(textRes), modifier)
+}
+
+@Composable
+fun WarningBanner(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
     Text(
-        text = stringResource(textRes),
+        text = text,
         modifier = modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.error)

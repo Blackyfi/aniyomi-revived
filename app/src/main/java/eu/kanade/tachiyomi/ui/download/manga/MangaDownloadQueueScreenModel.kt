@@ -139,6 +139,8 @@ class MangaDownloadQueueScreenModel(
         adapter = null
     }
 
+    val holdReason = downloadManager.holdReason
+
     val isDownloaderRunning = downloadManager.isDownloaderRunning
         .stateIn(screenModelScope, SharingStarted.WhileSubscribed(5000), false)
 

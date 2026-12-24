@@ -698,4 +698,7 @@
     <string name="download_error_no_storage">The storage folder is not available. Check the storage location in Settings, Data and storage.</string>
     <string name="download_error_empty_image">The source sent an empty image</string>
     <string name="download_error_no_image_link">The source gave no link to the image</string>
+    <!-- Why the whole download queue waits -->
+    <string name="download_waiting_for_wifi">Waiting for Wi-Fi. To download without it, turn off \"Only on Wi-Fi\" in the download settings, then resume.</string>
+    <string name="download_waiting_for_network">Waiting for an internet connection</string>
 </resources>
