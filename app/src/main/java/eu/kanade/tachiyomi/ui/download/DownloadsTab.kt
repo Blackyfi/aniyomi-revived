@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -60,6 +61,8 @@ import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.components.NestedMenuItem
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
+import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
 import eu.kanade.tachiyomi.ui.download.anime.AnimeDownloadHeaderItem
 import eu.kanade.tachiyomi.ui.download.anime.AnimeDownloadQueueScreenModel
 import eu.kanade.tachiyomi.ui.download.anime.animeDownloadTab
@@ -67,6 +70,7 @@ import eu.kanade.tachiyomi.ui.download.manga.MangaDownloadHeaderItem
 import eu.kanade.tachiyomi.ui.download.manga.MangaDownloadQueueScreenModel
 import eu.kanade.tachiyomi.ui.download.manga.mangaDownloadTab
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
@@ -74,6 +78,8 @@ import tachiyomi.presentation.core.components.Pill
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.TabText
 import tachiyomi.presentation.core.i18n.stringResource
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 data object DownloadsTab : Tab {
 
@@ -104,7 +110,17 @@ data object DownloadsTab : Tab {
             derivedStateOf { mangaDownloadList.sumOf { it.subItems.size } }
         }
 
-        val state = rememberPagerState { 2 }
+        // Show the queue that has something in it, rather than the empty one of the other type
+        val animeQueue = remember { Injekt.get<AnimeDownloadManager>().queueState }
+        val mangaQueue = remember { Injekt.get<MangaDownloadManager>().queueState }
+        val initialPage = remember { if (animeQueue.value.isEmpty() && mangaQueue.value.isNotEmpty()) 1 else 0 }
+        val state = rememberPagerState(initialPage) { 2 }
+        LaunchedEffect(Unit) {
+            // Both are still empty while the queues saved by the previous process are being restored
+            if (animeQueue.value.isNotEmpty() || mangaQueue.value.isNotEmpty()) return@LaunchedEffect
+            mangaQueue.first { it.isNotEmpty() }
+            if (animeQueue.value.isEmpty()) state.scrollToPage(1)
+        }
         val snackbarHostState = remember { SnackbarHostState() }
 
         val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
