@@ -11,7 +11,7 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.entries.manga.model.Manga
 import tachiyomi.domain.items.chapter.model.Chapter
 import tachiyomi.domain.storage.service.StorageManager
-import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -36,16 +36,19 @@ class MangaDownloadProvider(
      * @param source the source of the manga.
      */
     internal fun getMangaDir(mangaTitle: String, source: MangaSource): UniFile {
+        val downloadsDir = downloadsDir
+            ?: throw Exception(context.stringResource(AYMR.strings.download_error_no_storage))
         try {
-            return downloadsDir!!
+            return downloadsDir
                 .createDirectory(getSourceDirName(source))!!
                 .createDirectory(getMangaDirName(mangaTitle))!!
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e) { "Invalid download directory" }
             throw Exception(
                 context.stringResource(
-                    MR.strings.invalid_location,
-                    downloadsDir?.displayablePath ?: "",
+                    AYMR.strings.download_error_folder,
+                    "${getSourceDirName(source)}/${getMangaDirName(mangaTitle)}",
+                    downloadsDir.displayablePath,
                 ),
             )
         }

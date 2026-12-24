@@ -690,4 +690,7 @@
     <string name="pref_content_language_description">Only extensions and sources in these languages are offered, for both manga and anime, in browse, global search and migration. Multi-language sources stay listed. Your library and installed extensions aren\'t affected. Chapters and episodes inside a source aren\'t filtered. The player also prefers these languages for subtitles, unless you set your own in the player settings.</string>
     <string name="content_language_all">All languages</string>
     <string name="content_language_hidden_action">Choose what to show</string>
+    <!-- Why a chapter couldn't be downloaded -->
+    <string name="download_error_folder">Could not create the folder \"%1$s\" in %2$s</string>
+    <string name="download_error_no_storage">The storage folder is not available. Check the storage location in Settings, Data and storage.</string>
 </resources>
