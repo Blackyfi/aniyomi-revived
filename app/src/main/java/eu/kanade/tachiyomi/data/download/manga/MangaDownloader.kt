@@ -136,8 +136,8 @@ class MangaDownloader(
     init {
         scope.launch {
             try {
-                // The store drops every entry whose source isn't registered and then clears itself,
-                // so restoring before the extensions are in would lose those downloads for good.
+                // The store forgets every entry whose source isn't registered, so restoring before the
+                // extensions are in would lose those downloads for good.
                 sourceManager.isInitialized.first { it }
                 val queuedIds = queueState.value.map { it.chapter.id }.toSet()
                 addAllToQueue(store.restore().filterNot { it.chapter.id in queuedIds })

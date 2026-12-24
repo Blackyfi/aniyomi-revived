@@ -19,7 +19,7 @@ import uy.kohesive.injekt.api.get
  * This class is used to persist active downloads across application restarts.
  */
 class AnimeDownloadStore(
-    context: Context,
+    private val context: Context,
     private val sourceManager: AnimeSourceManager = Injekt.get(),
     private val json: Json = Injekt.get(),
     private val getAnime: GetAnime = Injekt.get(),
@@ -27,9 +27,10 @@ class AnimeDownloadStore(
 ) {
 
     /**
-     * Preference file where active downloads are stored.
+     * Preference file where active downloads are stored. It's separate from the one of the manga queue
+     * because clearing one queue would otherwise wipe the other, and their ids overlap.
      */
-    private val preferences = context.getSharedPreferences("active_downloads", Context.MODE_PRIVATE)
+    private val preferences = context.getSharedPreferences("active_anime_downloads", Context.MODE_PRIVATE)
 
     /**
      * Counter used to keep the queue order.
@@ -91,6 +92,8 @@ class AnimeDownloadStore(
      * Returns the list of downloads to restore. It should be called in a background thread.
      */
     fun restore(): List<AnimeDownload> {
+        migrateFromSharedFile()
+
         val objs = preferences.all
             .mapNotNull { it.value as? String }
             .mapNotNull { deserialize(it) }
@@ -112,6 +115,26 @@ class AnimeDownloadStore(
         // Clear the store, downloads will be added again immediately.
         clear()
         return downloads
+    }
+
+    /**
+     * Moves the downloads saved by versions that kept both queues in the same file.
+     */
+    private fun migrateFromSharedFile() {
+        val sharedFile = context.getSharedPreferences("active_downloads", Context.MODE_PRIVATE)
+        val downloads = sharedFile.all
+            .mapNotNull { (key, value) -> (value as? String)?.let { key to it } }
+            .filter { (_, value) -> deserialize(value) != null }
+        if (downloads.isEmpty()) return
+
+        preferences.edit {
+            downloads
+                .filterNot { (key, _) -> preferences.contains(key) }
+                .forEach { (key, value) -> putString(key, value) }
+        }
+        sharedFile.edit {
+            downloads.forEach { (key, _) -> remove(key) }
+        }
     }
 
     /**

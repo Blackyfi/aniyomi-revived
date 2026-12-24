@@ -27,7 +27,8 @@ class MangaDownloadStore(
 ) {
 
     /**
-     * Preference file where active downloads are stored.
+     * Preference file where active downloads are stored. Versions that also kept the anime queue in
+     * here may have left entries behind, which belong to the anime store and must not be touched.
      */
     private val preferences = context.getSharedPreferences("active_downloads", Context.MODE_PRIVATE)
 
@@ -73,8 +74,9 @@ class MangaDownloadStore(
      * Removes all the downloads from the store.
      */
     fun clear() {
+        val keys = storedDownloads().keys
         preferences.edit {
-            clear()
+            keys.forEach { remove(it) }
         }
     }
 
@@ -91,10 +93,8 @@ class MangaDownloadStore(
      * Returns the list of downloads to restore. It should be called in a background thread.
      */
     fun restore(): List<MangaDownload> {
-        val objs = preferences.all
-            .mapNotNull { it.value as? String }
-            .mapNotNull { deserialize(it) }
-            .sortedBy { it.order }
+        val stored = storedDownloads()
+        val objs = stored.values.sortedBy { it.order }
 
         val downloads = mutableListOf<MangaDownload>()
         if (objs.isNotEmpty()) {
@@ -109,9 +109,19 @@ class MangaDownloadStore(
             }
         }
 
-        // Clear the store, downloads will be added again immediately.
-        clear()
+        // Only forget what can't be downloaded anymore. The rest stays stored until the queue saves it
+        // again, so nothing is lost if the process dies in between.
+        val restoredKeys = downloads.map { getKey(it) }.toSet()
+        preferences.edit {
+            stored.keys.filterNot { it in restoredKeys }.forEach { remove(it) }
+        }
         return downloads
+    }
+
+    private fun storedDownloads(): Map<String, DownloadObject> {
+        return preferences.all
+            .mapNotNull { (key, value) -> (value as? String)?.let(::deserialize)?.let { key to it } }
+            .toMap()
     }
 
     /**
