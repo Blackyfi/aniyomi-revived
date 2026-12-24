@@ -43,6 +43,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import logcat.LogPriority
 import mihon.core.archive.ZipWriter
 import nl.adaptivity.xmlutil.serialization.XML
@@ -68,6 +70,7 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
  * This class is the one in charge of downloading chapters.
@@ -134,6 +137,16 @@ class MangaDownloader(
      */
     @Volatile
     private var isHeld = false
+
+    /**
+     * Held for as long as a run is writing files.
+     */
+    private val runMutex = Mutex()
+
+    /**
+     * Cancelled downloads whose temporary files are still there.
+     */
+    private val cancelledDownloads = ConcurrentLinkedQueue<MangaDownload>()
 
     /**
      * Completes once the queue saved by the previous process is back in [queueState].
@@ -220,7 +233,9 @@ class MangaDownloader(
     fun clearQueue() {
         cancelDownloaderJob()
 
+        val downloads = queueState.value
         internalClearQueue()
+        deleteTemporaryFiles(downloads)
         notifier.dismissProgress()
     }
 
@@ -267,20 +282,26 @@ class MangaDownloader(
                     }
                 }.distinctUntilChanged()
 
-            // Use supervisorScope to cancel child jobs when the downloader job is cancelled
-            supervisorScope {
-                val downloadJobs = mutableMapOf<MangaDownload, Job>()
+            // A cancelled run only ends once its blocking work returns, which would otherwise go on
+            // writing to the same files as this one.
+            runMutex.withLock {
+                deleteCancelledFiles()
 
-                activeDownloadsFlow.collectLatest { activeDownloads ->
-                    val downloadJobsToStop = downloadJobs.filter { it.key !in activeDownloads }
-                    downloadJobsToStop.forEach { (download, job) ->
-                        job.cancel()
-                        downloadJobs.remove(download)
-                    }
+                // Use supervisorScope to cancel child jobs when the downloader job is cancelled
+                supervisorScope {
+                    val downloadJobs = mutableMapOf<MangaDownload, Job>()
 
-                    val downloadsToStart = activeDownloads.filter { it !in downloadJobs }
-                    downloadsToStart.forEach { download ->
-                        downloadJobs[download] = launchDownloadJob(download)
+                    activeDownloadsFlow.collectLatest { activeDownloads ->
+                        val downloadJobsToStop = downloadJobs.filter { it.key !in activeDownloads }
+                        downloadJobsToStop.forEach { (download, job) ->
+                            job.cancel()
+                            downloadJobs.remove(download)
+                        }
+
+                        val downloadsToStart = activeDownloads.filter { it !in downloadJobs }
+                        downloadsToStart.forEach { download ->
+                            downloadJobs[download] = launchDownloadJob(download)
+                        }
                     }
                 }
             }
@@ -808,13 +829,46 @@ class MangaDownloader(
         }
     }
 
-    fun removeFromQueue(chapters: List<Chapter>) {
-        val chapterIds = chapters.map { it.id }
+    fun removeFromQueue(downloads: List<MangaDownload>) {
+        val chapterIds = downloads.map { it.chapter.id }.toSet()
         removeFromQueueIf { it.chapter.id in chapterIds }
+        deleteTemporaryFiles(downloads)
     }
 
-    fun removeFromQueue(manga: Manga) {
-        removeFromQueueIf { it.manga.id == manga.id }
+    /**
+     * Deletes what cancelled downloads left behind, once the run they were cancelled from has stopped
+     * writing to it. A new run does it before anything else, if it gets there first.
+     */
+    private fun deleteTemporaryFiles(downloads: List<MangaDownload>) {
+        cancelledDownloads.addAll(downloads)
+        scope.launch {
+            runMutex.withLock { deleteCancelledFiles() }
+        }
+    }
+
+    private fun deleteCancelledFiles() {
+        val cancelled = generateSequence { cancelledDownloads.poll() }.toList()
+        cancelled.groupBy { it.source to it.manga.title }.forEach { (key, downloads) ->
+            val (source, mangaTitle) = key
+            try {
+                // It may be back in the queue by now, or share its folder with another chapter that is
+                val queued = queueState.value
+                    .filter { it.source.id == source.id && it.manga.title == mangaTitle }
+                    .flatMap { temporaryNames(it.chapter) }
+                val names = downloads.flatMap { temporaryNames(it.chapter) }.toSet() - queued.toSet()
+                if (names.isEmpty()) return@forEach
+                provider.findMangaDir(mangaTitle, source)
+                    ?.listFiles()
+                    ?.filter { it.name in names }
+                    ?.forEach { it.delete() }
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to delete the temporary files of $mangaTitle" }
+            }
+        }
+    }
+
+    private fun temporaryNames(chapter: Chapter): List<String> {
+        return provider.getValidChapterDirNames(chapter.name, chapter.scanlator).map { it + TMP_DIR_SUFFIX }
     }
 
     private fun internalClearQueue() {

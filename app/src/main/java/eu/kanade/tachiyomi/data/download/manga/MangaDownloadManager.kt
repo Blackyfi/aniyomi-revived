@@ -270,7 +270,7 @@ class MangaDownloadManager(
     }
 
     fun cancelQueuedDownloads(downloads: List<MangaDownload>) {
-        removeFromDownloadQueue(downloads.map { it.chapter })
+        removeFromDownloadQueue(downloads)
     }
 
     /**
@@ -287,7 +287,8 @@ class MangaDownloadManager(
                 return@launchIO
             }
 
-            removeFromDownloadQueue(filteredChapters)
+            val chapterIds = filteredChapters.map { it.id }.toSet()
+            removeFromDownloadQueue(queueState.value.filter { it.chapter.id in chapterIds })
 
             val (mangaDir, chapterDirs) = provider.findChapterDirs(filteredChapters, manga, source)
             chapterDirs.forEach { it.delete() }
@@ -310,7 +311,7 @@ class MangaDownloadManager(
     fun deleteManga(manga: Manga, source: MangaSource, removeQueued: Boolean = true) {
         launchIO {
             if (removeQueued) {
-                downloader.removeFromQueue(manga)
+                removeFromDownloadQueue(queueState.value.filter { it.manga.id == manga.id })
             }
             provider.findMangaDir(manga.title, source)?.delete()
             cache.removeManga(manga)
@@ -324,13 +325,16 @@ class MangaDownloadManager(
         }
     }
 
-    private fun removeFromDownloadQueue(chapters: List<Chapter>) {
+    private fun removeFromDownloadQueue(downloads: List<MangaDownload>) {
+        // Don't interrupt the downloader for nothing, e.g. each time a read chapter is deleted
+        if (downloads.isEmpty()) return
+
         val wasRunning = downloader.isRunning
         if (wasRunning) {
             downloader.pause()
         }
 
-        downloader.removeFromQueue(chapters)
+        downloader.removeFromQueue(downloads)
 
         if (wasRunning) {
             if (queueState.value.isEmpty()) {
