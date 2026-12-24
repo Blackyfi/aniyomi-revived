@@ -74,7 +74,8 @@ object DiskUtil {
      */
     fun getAvailableStorageSpace(f: UniFile): Long {
         return try {
-            val stat = StatFs(f.uri.path)
+            // The path of a content uri isn't one of the filesystem
+            val stat = StatFs(f.filePath ?: f.uri.path)
             stat.availableBlocksLong * stat.blockSizeLong
         } catch (_: Exception) {
             -1L
