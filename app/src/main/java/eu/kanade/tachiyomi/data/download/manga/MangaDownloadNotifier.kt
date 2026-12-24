@@ -226,7 +226,12 @@ internal class MangaDownloadNotifier(private val context: Context) {
                     MR.strings.download_notifier_downloader_title,
                 ),
             )
-            setContentText(error ?: context.stringResource(MR.strings.download_notifier_unknown_error))
+            val text = error ?: context.stringResource(MR.strings.download_notifier_unknown_error)
+            setContentText(text)
+            // The builder is shared with [onWarning], don't show its text or time out like it does
+            setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            setAutoCancel(false)
+            setTimeoutAfter(0)
             setSmallIcon(R.drawable.ic_warning_white_24dp)
             clearActions()
             setContentIntent(NotificationHandler.openDownloadManagerPendingActivity(context))

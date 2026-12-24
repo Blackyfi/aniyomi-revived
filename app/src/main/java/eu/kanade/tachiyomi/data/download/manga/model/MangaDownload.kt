@@ -49,8 +49,22 @@ data class MangaDownload(
     var status: State
         get() = _statusFlow.value
         set(status) {
+            if (status != State.ERROR) errorMessage = null
             _statusFlow.value = status
         }
+
+    /**
+     * Why the download is in the [State.ERROR] state, if known.
+     */
+    @Transient
+    @Volatile
+    var errorMessage: String? = null
+        private set
+
+    fun fail(reason: String?) {
+        errorMessage = reason
+        status = State.ERROR
+    }
 
     @Transient
     val progressFlow = flow {

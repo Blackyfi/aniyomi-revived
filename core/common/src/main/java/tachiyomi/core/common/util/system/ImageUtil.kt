@@ -23,11 +23,11 @@ import androidx.core.graphics.green
 import androidx.core.graphics.red
 import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.util.system.GLUtil
-import logcat.LogPriority
 import okio.Buffer
 import okio.BufferedSource
 import tachiyomi.decoder.Format
 import tachiyomi.decoder.ImageDecoder
+import java.io.IOException
 import java.io.InputStream
 import java.util.Locale
 import kotlin.math.abs
@@ -209,62 +209,70 @@ object ImageUtil {
     }
 
     /**
-     * Splits tall images to improve performance of reader
+     * Splits a tall image to improve performance of reader.
+     *
+     * @return the JPEG data of every part by its file name, or null if the image doesn't need to be or can't be split.
      */
-    fun splitTallImage(tmpDir: UniFile, imageFile: UniFile, filenamePrefix: String): Boolean {
+    fun splitTallImage(imageFile: UniFile, filenamePrefix: String): Map<String, ByteArray>? {
         val imageSource = imageFile.openInputStream().use { Buffer().readFrom(it) }
         if (isAnimatedAndSupported(imageSource) || !isTallImage(imageSource)) {
-            return true
+            return null
         }
 
         val bitmapRegionDecoder = getBitmapRegionDecoder(imageSource.peek().inputStream())
         if (bitmapRegionDecoder == null) {
             logcat { "Failed to create new instance of BitmapRegionDecoder" }
-            return false
+            return null
         }
 
         val options = extractImageOptions(imageSource).apply {
             inJustDecodeBounds = false
         }
 
-        val splitDataList = options.splitData
-
         return try {
-            splitDataList.forEach { splitData ->
-                val splitImageName = splitImageName(filenamePrefix, splitData.index)
-                // Remove pre-existing split if exists (this split shouldn't exist under normal circumstances)
-                tmpDir.findFile(splitImageName)?.delete()
-
-                val splitFile = tmpDir.createFile(splitImageName)!!
-
+            options.splitData.associate { splitData ->
                 val region = Rect(
                     0,
                     splitData.topOffset,
                     splitData.splitWidth,
                     splitData.bottomOffset,
                 )
-
-                splitFile.openOutputStream().use { outputStream ->
-                    val splitBitmap = bitmapRegionDecoder.decodeRegion(region, options)
-                    splitBitmap.compress(Bitmap.CompressFormat.JPEG, 100, outputStream)
-                    splitBitmap.recycle()
-                }
+                val output = Buffer()
+                val splitBitmap = bitmapRegionDecoder.decodeRegion(region, options)
+                val saved = splitBitmap.compress(Bitmap.CompressFormat.JPEG, 100, output.outputStream())
+                splitBitmap.recycle()
+                if (!saved) throw IOException("Failed to save split #${splitData.index + 1}")
                 logcat {
                     "Success: Split #${splitData.index + 1} with topOffset=${splitData.topOffset} " +
                         "height=${splitData.splitHeight} bottomOffset=${splitData.bottomOffset}"
                 }
+                splitImageName(filenamePrefix, splitData.index) to output.readByteArray()
             }
-            imageFile.delete()
-            true
-        } catch (e: Exception) {
-            // Image splits were not successfully saved so delete them and keep the original image
-            splitDataList
-                .map { splitImageName(filenamePrefix, it.index) }
-                .forEach { tmpDir.findFile(it)?.delete() }
-            logcat(LogPriority.ERROR, e)
-            false
         } finally {
             bitmapRegionDecoder.recycle()
+        }
+    }
+
+    /**
+     * Replaces a tall image with its parts, or keeps it if they can't be saved.
+     */
+    fun splitTallImage(tmpDir: UniFile, imageFile: UniFile, filenamePrefix: String) {
+        val parts = splitTallImage(imageFile, filenamePrefix) ?: return
+        try {
+            parts.forEach { (name, data) ->
+                // Remove pre-existing split if exists (this split shouldn't exist under normal circumstances)
+                tmpDir.findFile(name)?.delete()
+
+                val splitFile = tmpDir.createFile(name) ?: throw IOException("Failed to create $name")
+                splitFile.openOutputStream().use { it.write(data) }
+            }
+            if (!imageFile.delete() && imageFile.exists()) {
+                throw IOException("Failed to delete the original image")
+            }
+        } catch (e: Throwable) {
+            // Image splits were not successfully saved so delete them and keep the original image
+            parts.keys.forEach { tmpDir.findFile(it)?.delete() }
+            throw e
         }
     }
 
