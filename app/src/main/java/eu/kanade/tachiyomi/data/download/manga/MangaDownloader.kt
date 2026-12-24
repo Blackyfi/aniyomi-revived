@@ -129,6 +129,12 @@ class MangaDownloader(
     var isPaused: Boolean = false
 
     /**
+     * Whether the user stopped the queue on purpose, so only they should start it again.
+     */
+    @Volatile
+    private var isHeld = false
+
+    /**
      * Completes once the queue saved by the previous process is back in [queueState].
      */
     private val queueRestored = CompletableDeferred<Unit>()
@@ -139,8 +145,7 @@ class MangaDownloader(
                 // The store forgets every entry whose source isn't registered, so restoring before the
                 // extensions are in would lose those downloads for good.
                 sourceManager.isInitialized.first { it }
-                val queuedIds = queueState.value.map { it.chapter.id }.toSet()
-                addAllToQueue(store.restore().filterNot { it.chapter.id in queuedIds })
+                addAllToQueue(store.restore())
             } finally {
                 queueRestored.complete(Unit)
             }
@@ -164,6 +169,7 @@ class MangaDownloader(
         pending.forEach { if (it.status != MangaDownload.State.QUEUE) it.status = MangaDownload.State.QUEUE }
 
         isPaused = false
+        isHeld = false
 
         launchDownloaderJob()
 
@@ -184,7 +190,8 @@ class MangaDownloader(
             return
         }
 
-        if (isPaused && queueState.value.isNotEmpty()) {
+        isHeld = isPaused && queueState.value.isNotEmpty()
+        if (isHeld) {
             notifier.onPaused()
         } else {
             notifier.onComplete()
@@ -333,7 +340,7 @@ class MangaDownloader(
             addAllToQueue(chaptersToQueue)
 
             // Start downloader if needed
-            if (autoStart && wasEmpty) {
+            if (autoStart && shouldStart(wasEmpty, isRunning, isHeld)) {
                 val queuedDownloads = queueState.value.count { it: MangaDownload -> it.source !is UnmeteredSource }
                 val maxDownloadsFromSource = queueState.value
                     .groupBy { it.source }
@@ -762,12 +769,17 @@ class MangaDownloader(
     }
 
     private fun addAllToQueue(downloads: List<MangaDownload>) {
-        _queueState.update {
-            downloads.forEach { download ->
-                download.status = MangaDownload.State.QUEUE
+        _queueState.update { queue ->
+            val queuedIds = queue.map { it.chapter.id }.toSet()
+            val newDownloads = downloads.filterNot { it.chapter.id in queuedIds }
+            newDownloads.forEach { download ->
+                // Failed ones are only queued again by [start], until then they should tell why
+                if (download.status != MangaDownload.State.ERROR) {
+                    download.status = MangaDownload.State.QUEUE
+                }
             }
-            store.addAll(downloads)
-            it + downloads
+            store.addAll(newDownloads)
+            queue + newDownloads
         }
     }
 
@@ -846,6 +858,19 @@ class MangaDownloader(
         // Max concurrent downloads from a single metered source (politeness / IP-ban mitigation).
         // Unmetered sources are exempt from this cap.
         private const val PER_SOURCE_LIMIT = 2
+
+        /**
+         * Whether chapters that were just queued should also start the downloader. That's not only when
+         * the queue was empty: what's already in there may be left from the previous process or have
+         * failed, and nothing else would ever start those or the new ones.
+         *
+         * @param wasEmpty whether the queue was empty before.
+         * @param isRunning whether the downloader is running already.
+         * @param isHeld whether the user paused the queue.
+         */
+        internal fun shouldStart(wasEmpty: Boolean, isRunning: Boolean, isHeld: Boolean): Boolean {
+            return wasEmpty || (!isRunning && !isHeld)
+        }
     }
 }
 
