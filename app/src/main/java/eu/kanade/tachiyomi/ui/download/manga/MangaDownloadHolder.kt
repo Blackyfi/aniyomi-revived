@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.download.manga
 
 import android.view.View
+import androidx.core.view.isVisible
 import androidx.recyclerview.widget.ItemTouchHelper
 import com.google.android.material.color.MaterialColors
 import eu.davidea.viewholders.FlexibleViewHolder
@@ -59,10 +60,12 @@ class MangaDownloadHolder(private val view: View, val adapter: MangaDownloadAdap
     }
 
     /**
-     * Marks a failed download, which otherwise looks the same as one still waiting.
+     * Marks a failed download, which otherwise looks the same as one still waiting, and tells why.
      */
     fun notifyStatus() {
         val failed = download.status == MangaDownload.State.ERROR
+        binding.downloadError.text = download.errorMessage
+        binding.downloadError.isVisible = failed && !download.errorMessage.isNullOrBlank()
         if (failed) {
             binding.downloadProgressText.setTextColor(
                 MaterialColors.getColor(view, com.google.android.material.R.attr.colorError),

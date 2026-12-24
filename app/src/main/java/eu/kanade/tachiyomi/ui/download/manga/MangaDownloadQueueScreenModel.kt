@@ -192,8 +192,8 @@ class MangaDownloadQueueScreenModel(
         when (download.status) {
             MangaDownload.State.DOWNLOADING -> {
                 launchProgressJob(download)
-                // Initial update of the downloaded pages
-                onUpdateDownloadedPages(download)
+                // Initial update of the downloaded pages, it may still show an earlier failure
+                getHolder(download)?.notifyStatus()
             }
             MangaDownload.State.DOWNLOADED -> {
                 cancelProgressJob(download)
