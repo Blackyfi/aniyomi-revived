@@ -23,12 +23,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -684,6 +686,9 @@ class MangaDownloader(
     private fun splitTallImageIfNeeded(imageFile: UniFile, tmpDir: UniFile, filename: String) {
         if (!downloadPreferences.splitTallImages().get()) return
 
+        // The parts are put straight in the archive, a file for each of them takes longer than the split itself
+        if (downloadPreferences.saveChaptersAsCBZ().get()) return
+
         // If the original page was previously split, then skip
         if (MangaPageFiles.isSplit(imageFile.name.orEmpty())) return
 
@@ -728,7 +733,7 @@ class MangaDownloader(
     /**
      * Archive the chapter pages as a CBZ.
      */
-    private fun archiveChapter(
+    private suspend fun archiveChapter(
         mangaDir: UniFile,
         dirname: String,
         tmpDir: UniFile,
@@ -737,7 +742,15 @@ class MangaDownloader(
         val zip = mangaDir.createFile("$dirname.cbz$TMP_DIR_SUFFIX") ?: throwSaveError()
         try {
             ZipWriter(context, zip).use { writer ->
-                files.forEach { writer.write(it) }
+                files.asFlow()
+                    .flatMapMerge(concurrency = 2) { file ->
+                        flow { emit(file to splitForArchive(file)) }.flowOn(Dispatchers.IO)
+                    }
+                    // Don't pile up the parts of more pages in memory than those
+                    .buffer(Channel.RENDEZVOUS)
+                    .collect { (file, parts) ->
+                        parts?.forEach { (name, data) -> writer.write(name, data) } ?: writer.write(file)
+                    }
             }
             if (!zip.renameTo("$dirname.cbz")) throwSaveError()
         } catch (e: Throwable) {
@@ -746,6 +759,23 @@ class MangaDownloader(
             throw e
         }
         tmpDir.delete()
+    }
+
+    /**
+     * Returns the parts of a tall page by their file name, or null if the file should be archived as it is.
+     */
+    private fun splitForArchive(file: UniFile): Map<String, ByteArray>? {
+        if (!downloadPreferences.splitTallImages().get()) return null
+
+        val name = file.name.orEmpty()
+        if (!MangaPageFiles.isPage(name) || MangaPageFiles.isSplit(name)) return null
+
+        return try {
+            ImageUtil.splitTallImage(file, name.substringBeforeLast('.'))
+        } catch (e: Throwable) {
+            logcat(LogPriority.ERROR, e) { "Failed to split downloaded image" }
+            null
+        }
     }
 
     /**

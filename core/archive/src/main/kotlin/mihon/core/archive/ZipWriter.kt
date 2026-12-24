@@ -47,12 +47,35 @@ class ZipWriter(val context: Context, file: UniFile) : Closeable {
         }
     }
 
+    fun write(name: String, data: ByteArray) {
+        ArchiveEntry.clear(entry)
+        ArchiveEntry.setPathnameUtf8(entry, name)
+        ArchiveEntry.setFiletype(entry, ArchiveEntry.AE_IFREG)
+        ArchiveEntry.setPerm(entry, FILE_PERMISSIONS)
+        ArchiveEntry.setMtime(entry, System.currentTimeMillis() / 1000, 0)
+        ArchiveEntry.setSize(entry, data.size.toLong())
+        Archive.writeHeader(archive, entry)
+        var offset = 0
+        while (offset < data.size) {
+            buffer.clear()
+            val length = minOf(buffer.remaining(), data.size - offset)
+            buffer.put(data, offset, length)
+            buffer.flip()
+            Archive.writeData(archive, buffer)
+            offset += length
+        }
+        Archive.writeFinishEntry(archive)
+    }
+
     override fun close() {
         ArchiveEntry.free(entry)
         Archive.writeFree(archive)
         pfd.close()
     }
 }
+
+// rw-rw----, like the files of the shared storage
+private const val FILE_PERMISSIONS = 432
 
 private fun StructStat.toArchiveStat() = ArchiveEntry.StructStat().apply {
     stDev = st_dev
