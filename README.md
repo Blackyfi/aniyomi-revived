@@ -25,7 +25,7 @@ An independent fork of [Aniyomi](https://github.com/aniyomiorg/aniyomi), with it
 ---
 
 > [!NOTE]
-> **About this fork.** I started Revived in May 2026, when Aniyomi had gone seven months without a release. Since then: **44 releases** and **320+ commits** on speed, battery, security and the features I wanted as a daily user. Everything listed under *What's new* was built here. Issues and pull requests are welcome.
+> **About this fork.** I started Revived in May 2026, when Aniyomi had gone seven months without a release. Since then: **45 releases** and **330+ commits** on speed, battery, security and the features I wanted as a daily user. Everything listed under *What's new* was built here. Issues and pull requests are welcome.
 > [@Blackyfi](https://github.com/Blackyfi)
 
 ## What's new in Revived
@@ -86,6 +86,7 @@ An independent fork of [Aniyomi](https://github.com/aniyomiorg/aniyomi), with it
 - Parallel downloads, with a speed test to suggest a value
 - Auto-download per entry
 - Library updates every 6 h, inside a time window you choose
+- A failed chapter says why and never holds up the others
 - External downloaders: 1DM, ADM, FluxDown, AB Download Manager
 
 </td>
@@ -144,6 +145,8 @@ Everything below was added in Revived. For the version each change shipped in, s
 - **Update schedule:** a 6-hour interval and an update time window in the time zone of your choice. An update that falls outside the window runs once it opens.
 - **External downloaders:** 1DM, ADM, FluxDown and AB Download Manager. Headers and cookies are passed along, HLS streams are sent as HLS, and the episode folder is copied to your clipboard.
 - **Clear feedback:** queuing from a selection says how many were added, failed downloads are marked in the queue, and entries skipped by update restrictions are reported with the reason.
+- **A queue that keeps going:** one failed chapter no longer blocks the ones after it, and each failed chapter shows the reason. The queue also says when it is waiting for Wi-Fi or a connection.
+- **Picks up where it stopped:** manga and anime queues are saved separately, and a chapter that was cut off while it was being saved finishes when the app opens again.
 - Downloads stay tied to the source they were queued from, and new episodes found by a library update are actually queued.
 
 ### Security and privacy
